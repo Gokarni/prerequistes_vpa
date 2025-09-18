@@ -98,9 +98,10 @@ const (
 
 // GpuConfig contains the label, type and the resource name for a GPU.
 type GpuConfig struct {
-	Label        string
-	Type         string
-	ResourceName apiv1.ResourceName
+	Label            string
+	Type             string
+	ResourceName     apiv1.ResourceName
+	AttachedUsingDRA bool
 }
 
 // CloudProvider contains configuration info and functions for interacting with

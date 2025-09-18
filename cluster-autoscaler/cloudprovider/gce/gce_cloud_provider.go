@@ -35,6 +35,8 @@ import (
 const (
 	// GPULabel is the label added to nodes with GPU resource.
 	GPULabel = "cloud.google.com/gke-accelerator"
+	// DraGPULabel is the label added to nodes with GPU resource attached using DRA.
+	DraGPULabel = "cloud.google.com/gke-gpu-dra-driver"
 )
 
 var (
@@ -82,9 +84,14 @@ func (gce *GceCloudProvider) GetAvailableGPUTypes() map[string]struct{} {
 }
 
 // GetNodeGpuConfig returns the label, type and resource name for the GPU added to node. If node doesn't have
-// any GPUs, it returns nil.
+// any GPUs, it returns nil. If node has GPU attached using DRA - populates the according field in GpuConfig
 func (gce *GceCloudProvider) GetNodeGpuConfig(node *apiv1.Node) *cloudprovider.GpuConfig {
-	return gpu.GetNodeGPUFromCloudProvider(gce, node)
+	gpuConfig := gpu.GetNodeGPUFromCloudProvider(gce, node)
+	if gpuDraDriverEnabled(node) {
+		gpuConfig.AttachedUsingDRA = true
+	}
+
+	return gpuConfig
 }
 
 // NodeGroups returns all node groups configured for this cloud provider.
@@ -400,4 +407,13 @@ func BuildGCE(opts config.AutoscalingOptions, do cloudprovider.NodeGroupDiscover
 	// Register GCE API usage metrics.
 	RegisterMetrics()
 	return provider
+}
+
+// gpuDraDriverEnabled checks whether GPU driver is enabled on the node
+func gpuDraDriverEnabled(node *apiv1.Node) bool {
+	if node.Labels == nil {
+		return false
+	}
+
+	return node.Labels[DraGPULabel] == "true"
 }

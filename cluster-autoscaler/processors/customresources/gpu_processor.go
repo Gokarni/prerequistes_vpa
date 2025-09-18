@@ -42,13 +42,25 @@ func (p *GpuCustomResourcesProcessor) FilterOutNodesWithUnreadyResources(context
 	newReadyNodes := make([]*apiv1.Node, 0)
 	nodesWithUnreadyGpu := make(map[string]*apiv1.Node)
 	for _, node := range readyNodes {
-		_, hasGpuLabel := node.Labels[context.CloudProvider.GPULabel()]
-		gpuAllocatable, hasGpuAllocatable := node.Status.Allocatable[gpu.ResourceNvidiaGPU]
-		directXAllocatable, hasDirectXAllocatable := node.Status.Allocatable[gpu.ResourceDirectX]
+		gpuConfig := context.CloudProvider.GetNodeGpuConfig(node)
+		if gpuConfig == nil {
+			newReadyNodes = append(newReadyNodes, node)
+			continue
+		}
+
+		// Devices attached through DRA are not using node allocatable
+		// to confirm their attachment, assume that node is ready
+		// and will be checked in the separate processor
+		if gpuConfig.AttachedUsingDRA {
+			newReadyNodes = append(newReadyNodes, node)
+			continue
+		}
+
+		allocatable, hasAllocatable := node.Status.Allocatable[gpuConfig.ResourceName]
 		// We expect node to have GPU based on label, but it doesn't show up
 		// on node object. Assume the node is still not fully started (installing
 		// GPU drivers).
-		if hasGpuLabel && ((!hasGpuAllocatable || gpuAllocatable.IsZero()) && (!hasDirectXAllocatable || directXAllocatable.IsZero())) {
+		if !hasAllocatable || allocatable.IsZero() {
 			klog.V(3).Infof("Overriding status of node %v, which seems to have unready GPU",
 				node.Name)
 			nodesWithUnreadyGpu[node.Name] = kubernetes.GetUnreadyNodeCopy(node, kubernetes.ResourceUnready)
